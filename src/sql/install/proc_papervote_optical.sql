@@ -14,6 +14,7 @@ BEGIN
     declare r_modified datetime;
     declare r_login varchar(255);
 
+    
     delete from stimmzettel2 where id = in_pagination_id;
 
     
@@ -50,6 +51,8 @@ BEGIN
         set use_stack_id = if( ifnull(r_stack_id,0) ='',0, ifnull(r_stack_id,0) );
 
         if (substring(use_box_id,1,3) = 'FC8') then
+
+            
             insert ignore into kisten1 (
                 id,
                 login,
@@ -76,7 +79,7 @@ BEGIN
                 cast(r_created as datetime)
             );
 
-            insert ignore into stimmzettel1 (
+            insert into stimmzettel1 (
                 id,
                 login,
                 stapel1,
@@ -90,7 +93,14 @@ BEGIN
                 0,
                 cast(r_created as datetime),
                 r_ballotpaper_id
-            );
+            )
+            on duplicate key update 
+                login = r_login,
+                stapel1 = use_stack_id,
+                abgebrochen = 0,
+                createdatetime = cast(r_created as datetime),
+                stimmzettel = r_ballotpaper_id
+            ;
         end if;
 
 

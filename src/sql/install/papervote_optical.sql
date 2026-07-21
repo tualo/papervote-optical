@@ -47,6 +47,56 @@ INSERT ON `papervote_optical` FOR EACH ROW BEGIN
 set new.login = getSessionUser();
 END // 
 
+
+
+CREATE OR REPLACE TRIGGER `papervote_optical_bi_check_consistency` BEFORE
+INSERT ON `papervote_optical` FOR EACH ROW BEGIN
+
+  IF (substring(new.stack_id,1,3) <> 'FC3') THEN
+    signal sqlstate '45000' set message_text = 'Der Stapelcode ist ungueltig. Er muss mit FC3 beginnen.';
+  END IF;
+
+  IF (substring(new.box_id,1,3) = 'FC8') THEN
+
+      IF EXISTS(select 1 from stapel2 where id = new.stack_id ) then
+          signal sqlstate '45000' set message_text = 'Der Stapelcode existiert bereits in der Zweitzaehlung. Bitte ueberpruefen Sie den Stapelcode.';
+      END IF;
+      IF EXISTS(select 1 from stimmzettel2 where id = new.pagination_id ) then
+          signal sqlstate '45000' set message_text = 'Der Paginierung existiert bereits in der Zweitzaehlung.';
+      END IF;
+      IF EXISTS(select 1 from stimmzettel1 where id = new.pagination_id and abgebrochen=0) then
+         
+          set @box_id = (select kisten1 from stapel1 where id in (select stapel1 from stimmzettel1 where id = new.pagination_id) );
+          set @stack_id = (select stapel1 from stimmzettel1 where id = new.pagination_id);
+          if @stack_id <> new.stack_id then
+            set @msg = concat( 'Die Paginierung existiert bereits in der Erstzaehlung. (Stapel: ' , ifnull(@stack_id,'-') + ', Kiste: ' , ifnull(@box_id,'-') , ').');
+            signal sqlstate '45000' set message_text = @msg;
+        END IF;
+      END IF;
+
+
+  ELSEIF (substring(new.box_id,1,3) = 'FC4') THEN
+      
+      IF NOT EXISTS(select 1 from stapel1 where id = new.stack_id ) then
+          signal sqlstate '45000' set message_text = 'Der Stapelcode existiert nicht in der Erstzaehlung. Bitte ueberpruefen Sie den Stapelcode.';
+      END IF;
+
+      IF NOT EXISTS(select 1 from stimmzettel1 where id = new.pagination_id and stapel1 = new.stack_id ) then
+          signal sqlstate '45000' set message_text = 'Die Paginierung wurde nicht in der Erstzaehlung und diesem Stapel gefunden.';
+      END IF;
+      IF EXISTS(select 1 from stimmzettel1 where id = new.pagination_id and abgebrochen=1 ) then
+          signal sqlstate '45000' set message_text = 'Die Paginierung wurde abgebrochen.';
+      END IF;
+
+
+  ELSE
+    signal sqlstate '45000' set message_text = 'Der Kistencode ist ungueltig. Er muss mit FC8 oder FC4 beginnen.';
+  END IF;
+ 
+
+END // 
+
+
 DELIMITER ;
 
 
